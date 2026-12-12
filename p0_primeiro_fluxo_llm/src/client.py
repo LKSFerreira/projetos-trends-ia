@@ -84,6 +84,38 @@ def ler_timeout_segundos(nome: str = "LLM_TIMEOUT_SECONDS", padrao: int = 30) ->
     return timeout
 
 
+def ler_max_tokens(nome: str = "LLM_MAX_TOKENS") -> int | None:
+    """Lê o limite máximo de tokens de saída quando configurado no ambiente."""
+    valor_bruto = os.getenv(nome, "").strip()
+    if not valor_bruto:
+        return None
+    try:
+        max_tokens = int(valor_bruto)
+    except ValueError as erro:
+        raise ValueError(f"A variável {nome} deve ser um número inteiro positivo.") from erro
+
+    if max_tokens <= 0:
+        raise ValueError(f"A variável {nome} deve ser um número inteiro positivo.")
+
+    return max_tokens
+
+
+def ler_temperatura(nome: str = "LLM_TEMPERATURE") -> float | None:
+    """Lê a temperatura de geração (entre 0.0 e 2.0) quando configurada no ambiente."""
+    valor_bruto = os.getenv(nome, "").strip()
+    if not valor_bruto:
+        return None
+    try:
+        temperatura = float(valor_bruto)
+    except ValueError as erro:
+        raise ValueError(f"A variável {nome} deve ser um número entre 0.0 e 2.0.") from erro
+
+    if not 0.0 <= temperatura <= 2.0:
+        raise ValueError(f"A variável {nome} deve ser um número entre 0.0 e 2.0.")
+
+    return temperatura
+
+
 def envia_prompt_llm(prompt: str) -> str:
     """Dispara a requisicao HTTP para a LLM com tratamento resiliente de erros.
 
@@ -115,6 +147,8 @@ def envia_prompt_llm(prompt: str) -> str:
         timeout = ler_timeout_segundos()
         verificar_tls = ler_configuracao_booleana("LLM_VERIFICAR_TLS", True)
         think = ler_configuracao_booleana("LLM_THINK", False)
+        max_tokens = ler_max_tokens()
+        temperatura = ler_temperatura()
     except ValueError as erro:
         return f"Erro de configuração: {erro}"
 
@@ -126,7 +160,13 @@ def envia_prompt_llm(prompt: str) -> str:
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
 
-    solicitacao = preparar_solicitacao(prompt, model, pensar=think)
+    solicitacao = preparar_solicitacao(
+        prompt,
+        model,
+        pensar=think,
+        max_tokens=max_tokens,
+        temperatura=temperatura,
+    )
 
     try:
         with warnings.catch_warnings():
