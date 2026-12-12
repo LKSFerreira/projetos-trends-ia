@@ -62,6 +62,16 @@ projetos-trends-ia/
 
 ---
 
+## Requisitos de Ambiente
+
+- **Python:** `3.12+` (validado em ambiente limpo no Windows com `Python 3.14.10`).
+- **Bibliotecas principais** (versões fixadas em `requirements.txt`):
+  - `requests==2.31.0`: requisições HTTP REST ao serviço de LLM e ao portal Devel.
+  - `python-dotenv==1.0.1`: carregamento das variáveis de ambiente a partir do `.env` local.
+  - `pytest==8.1.1`: execução da suíte de testes unitários offline.
+
+---
+
 ## Quickstart / Como Executar
 
 O acesso padrão utiliza o modelo institucional Devel via encaminhamento SSH. Para provedores que exigem autenticação por token, a aplicação também aceita a variável opcional `LLM_API_KEY` no `.env` (enviada como cabeçalho `Authorization: Bearer`).
@@ -129,6 +139,8 @@ Depois de copiar o exemplo, preencha `HOST_API_LLM_INTERNO` no `.env` com o nome
 - `LLM_TIMEOUT_SECONDS` define o tempo limite em segundos.
 - `LLM_THINK` controla o parâmetro `think` do modelo.
 - `LLM_VERIFICAR_TLS` controla a verificação do certificado.
+- `LLM_MAX_TOKENS` define o limite máximo de tokens gerados (`options.num_predict` no Ollama), sem alterar o código-fonte.
+- `LLM_TEMPERATURE` controla a variação das respostas (`options.temperature` entre `0.0` e `2.0`).
 
 O acesso institucional testado dispensa chave de API.
 
@@ -169,6 +181,8 @@ Antes de pedir a dúvida, a aplicação verifica a porta local `19001` para reut
 
 Você pode enviar várias perguntas na mesma execução. Cada pergunta é enviada separadamente. Digite `sair` para encerrar a sessão.
 
+Durante a execução, a aplicação emite registros simples de acompanhamento (`logging`) com modelo utilizado, tamanho da entrada/saída, status HTTP, latência em milissegundos e motivo de eventuais falhas. Perguntas, respostas, chaves de API e credenciais nunca são gravadas nos logs.
+
 ### 7. Executar os testes automatizados (integração simulada)
 
 Na pasta `p0_primeiro_fluxo_llm`, com a `.venv` ativa, execute o pytest como módulo do Python. Assim, a pasta atual fica disponível para os testes importarem `src`.
@@ -177,10 +191,10 @@ Na pasta `p0_primeiro_fluxo_llm`, com a `.venv` ativa, execute o pytest como mó
 python -m pytest
 ```
 
-Todos os testes da suíte atual rodam **100% offline** usando simulação (`monkeypatch`), sem acessar o Devel ou a internet:
+Todos os 41 testes da suíte atual rodam **100% offline** usando simulação (`monkeypatch`), sem acessar o Devel ou a internet:
 
 - `tests/test_app.py`: fluxo principal do terminal, abertura e queda do túnel SSH antes do envio e preservação do código de saída.
-- `tests/test_client.py`: montagem pura da solicitação, validação local de configuração (`LLM_TIMEOUT_SECONDS`, `LLM_VERIFICAR_TLS`, `LLM_THINK`, `LLM_API_URL`, `LLM_MODEL`), códigos HTTP (`401`, `403`, `404`, `429`, `500`, `502`, `503`, `504` e fallback), timeout, falha de conexão, resposta vazia, JSON inválido e formato inesperado.
+- `tests/test_client.py`: montagem pura da solicitação (incluindo `options.num_predict` e `options.temperature`), validação local de configuração (`LLM_TIMEOUT_SECONDS`, `LLM_VERIFICAR_TLS`, `LLM_THINK`, `LLM_API_URL`, `LLM_MODEL`, `LLM_MAX_TOKENS`, `LLM_TEMPERATURE`), códigos HTTP (`401`, `403`, `404`, `429`, `500`, `502`, `503`, `504` e fallback), timeout, falha de conexão, resposta vazia, JSON inválido, formato inesperado e garantia via `caplog` de que os logs não vazam dados sensíveis.
 - `tests/test_login_devel.py`: tentativas de login interativo e recusa controlada com credenciais configuradas.
 
 Os testes reais contra o modelo institucional no Devel são executados manualmente via `python -m src.app` ou `python exec_app.py`, com resultados registrados na seção [Testes reais realizados](#testes-reais-realizados).
@@ -239,6 +253,13 @@ Os exemplos abaixo foram executados no terminal com o modelo `qwen3.5:9b-q4_K_M`
 | Como faço para cancelar um pedido? | A resposta informou que não encontrou uma opção adequada nas informações fornecidas e não inventou um caminho de cancelamento. |
 
 A aplicação não consulta pedidos nem executa operações no LK SiGER.
+
+---
+
+## Vídeo de Demonstração
+
+- **Link do vídeo (YouTube - não listado):** *(inserir link após publicação)*
+- **Relatório de execução:** [RELATORIO_EXECUCAO.md](./RELATORIO_EXECUCAO.md)
 
 ---
 
