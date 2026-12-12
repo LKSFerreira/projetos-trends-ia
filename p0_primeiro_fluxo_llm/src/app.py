@@ -1,11 +1,23 @@
 """Interface de linha de comando da aplicação P0."""
 
+import logging
+
 from src.client import envia_prompt_llm
 from src.tunel_devel import preparar_tunel_devel, verificar_encaminhamento_devel
 
 
+def configurar_logs() -> None:
+    """Configura registros simples de execução sem expor conteúdo sensível."""
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s | %(levelname)s | %(message)s",
+        datefmt="%H:%M:%S",
+    )
+
+
 def main() -> None:
     """Ponto de entrada da CLI."""
+    configurar_logs()
 
     print("\n" + "=" * 100)
     print("🤖 P0: Primeiro Fluxo com LLM")

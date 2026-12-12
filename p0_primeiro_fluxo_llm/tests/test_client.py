@@ -1,5 +1,6 @@
 """Testes unitarios offline para o client HTTP com mocks (pytest)."""
 
+import logging
 import pytest
 import requests
 from src.client import envia_prompt_llm
@@ -242,4 +243,34 @@ def test_envia_prompt_rejeita_configuracao_invalida_sem_rede(
     resposta = envia_prompt_llm("Teste de configuração")
     assert "Erro de configuração:" in resposta
     assert trecho_esperado in resposta
+
+
+def test_logs_registram_metadados_sem_vazar_dados_sensiveis(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Garante que o log registra modelo, status e latencia sem expor prompt, resposta ou chave."""
+    chave_secreta = "sk-segredo-ultra-confidencial-123"
+    pergunta_sensivel = "Meu CPF 123.456.789-00 tem pedido em aberto?"
+    resposta_sensivel = "Resposta privada sobre o protocolo SIGER-9999."
+
+    monkeypatch.setenv("LLM_API_KEY", chave_secreta)
+
+    def mock_post(*args, **kwargs) -> MockResponse:
+        return MockResponse({"response": resposta_sensivel}, 200)
+
+    monkeypatch.setattr(requests, "post", mock_post)
+
+    with caplog.at_level(logging.INFO, logger="src.client"):
+        resposta = envia_prompt_llm(pergunta_sensivel)
+
+    assert resposta == resposta_sensivel
+    texto_logs = caplog.text
+    assert "modelo=modelo-teste" in texto_logs
+    assert "status_http=200" in texto_logs
+    assert "latencia_ms=" in texto_logs
+    assert chave_secreta not in texto_logs
+    assert pergunta_sensivel not in texto_logs
+    assert resposta_sensivel not in texto_logs
+    assert "123.456.789-00" not in texto_logs
 
