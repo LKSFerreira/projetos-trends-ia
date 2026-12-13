@@ -1,5 +1,6 @@
 """Testes unitarios offline para o client HTTP com mocks (pytest)."""
 
+import logging
 import pytest
 import requests
 from src.client import envia_prompt_llm
@@ -16,6 +17,8 @@ def configurar_llm_de_teste(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LLM_VERIFICAR_TLS", "true")
     monkeypatch.setenv("LLM_THINK", "false")
     monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.delenv("LLM_MAX_TOKENS", raising=False)
+    monkeypatch.delenv("LLM_TEMPERATURE", raising=False)
 
 
 class MockResponse:
@@ -43,6 +46,35 @@ def test_prepara_solicitacao_com_contexto_e_pergunta() -> None:
         "stream": False,
         "think": True,
     }
+
+
+def test_prepara_solicitacao_inclui_opcoes_de_geracao() -> None:
+    """Garante que limite de tokens e temperatura sejam enviados em options."""
+    solicitacao = preparar_solicitacao(
+        "Como consulto um pedido?",
+        "modelo-teste",
+        pensar=False,
+        max_tokens=512,
+        temperatura=0.2,
+    )
+
+    assert solicitacao["options"] == {"num_predict": 512, "temperature": 0.2}
+
+
+def test_envia_prompt_repassa_opcoes_de_geracao_do_ambiente(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Valida que LLM_MAX_TOKENS e LLM_TEMPERATURE chegam ao payload sem alterar o código."""
+    monkeypatch.setenv("LLM_MAX_TOKENS", "256")
+    monkeypatch.setenv("LLM_TEMPERATURE", "0.3")
+
+    def mock_post(*args, **kwargs) -> MockResponse:
+        assert kwargs["json"]["options"] == {"num_predict": 256, "temperature": 0.3}
+        return MockResponse({"response": "Resposta controlada."}, 200)
+
+    monkeypatch.setattr(requests, "post", mock_post)
+
+    assert envia_prompt_llm("Pergunta de teste") == "Resposta controlada."
 
 
 def test_envia_prompt_sucesso_ollama(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -187,6 +219,11 @@ def test_envia_prompt_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
         ("LLM_VERIFICAR_TLS", "talvez", "LLM_VERIFICAR_TLS"),
         ("LLM_API_URL", "endereco-invalido", "LLM_API_URL"),
         ("LLM_MODEL", "", "LLM_MODEL"),
+        ("LLM_MAX_TOKENS", "abc", "LLM_MAX_TOKENS"),
+        ("LLM_MAX_TOKENS", "0", "LLM_MAX_TOKENS"),
+        ("LLM_TEMPERATURE", "quente", "LLM_TEMPERATURE"),
+        ("LLM_TEMPERATURE", "-0.1", "LLM_TEMPERATURE"),
+        ("LLM_TEMPERATURE", "2.5", "LLM_TEMPERATURE"),
     ],
 )
 def test_envia_prompt_rejeita_configuracao_invalida_sem_rede(
@@ -206,4 +243,34 @@ def test_envia_prompt_rejeita_configuracao_invalida_sem_rede(
     resposta = envia_prompt_llm("Teste de configuração")
     assert "Erro de configuração:" in resposta
     assert trecho_esperado in resposta
+
+
+def test_logs_registram_metadados_sem_vazar_dados_sensiveis(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Garante que o log registra modelo, status e latencia sem expor prompt, resposta ou chave."""
+    chave_secreta = "sk-segredo-ultra-confidencial-123"
+    pergunta_sensivel = "Meu CPF 123.456.789-00 tem pedido em aberto?"
+    resposta_sensivel = "Resposta privada sobre o protocolo SIGER-9999."
+
+    monkeypatch.setenv("LLM_API_KEY", chave_secreta)
+
+    def mock_post(*args, **kwargs) -> MockResponse:
+        return MockResponse({"response": resposta_sensivel}, 200)
+
+    monkeypatch.setattr(requests, "post", mock_post)
+
+    with caplog.at_level(logging.INFO, logger="src.client"):
+        resposta = envia_prompt_llm(pergunta_sensivel)
+
+    assert resposta == resposta_sensivel
+    texto_logs = caplog.text
+    assert "modelo=modelo-teste" in texto_logs
+    assert "status_http=200" in texto_logs
+    assert "latencia_ms=" in texto_logs
+    assert chave_secreta not in texto_logs
+    assert pergunta_sensivel not in texto_logs
+    assert resposta_sensivel not in texto_logs
+    assert "123.456.789-00" not in texto_logs
 

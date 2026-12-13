@@ -28,12 +28,27 @@ e suas condições, sem afirmar que você consultou ou alterou o pedido.
 
 
 def preparar_solicitacao(
-    pergunta: str, modelo: str, *, pensar: bool
-) -> dict[str, str | bool]:
-    """Monta o corpo da solicitação com o contexto e a dúvida do usuário."""
-    return {
+    pergunta: str,
+    modelo: str,
+    *,
+    pensar: bool,
+    max_tokens: int | None = None,
+    temperatura: float | None = None,
+) -> dict[str, str | bool | dict[str, int | float]]:
+    """Monta o corpo da solicitação com o contexto, a dúvida e opções de geração."""
+    solicitacao: dict[str, str | bool | dict[str, int | float]] = {
         "model": modelo,
         "prompt": f"{CONTEXTO_LK_SIGER}\n\nDúvida do usuário: {pergunta}",
         "stream": False,
         "think": pensar,
     }
+
+    opcoes_geracao: dict[str, int | float] = {}
+    if max_tokens is not None:
+        opcoes_geracao["num_predict"] = max_tokens
+    if temperatura is not None:
+        opcoes_geracao["temperature"] = temperatura
+    if opcoes_geracao:
+        solicitacao["options"] = opcoes_geracao
+
+    return solicitacao
